@@ -1,6 +1,6 @@
 # go-echo-blueprint
 
-Production-ready Echo/Go microservice template. Uses [`go-utils`](https://github.com/juanmaAV/go-utils) for observability, validation, error handling, and identity propagation.
+Production-ready Echo/Go microservice template. Uses [`go-utils`](https://github.com/juanMaAV92/go-utils) for observability, validation, error handling, and identity propagation.
 
 ## Stack
 
@@ -94,4 +94,4 @@ protected := api.Group("", identity.Middleware(identity.HeaderConfig{
 }))
 ```
 
-See [`middleware/identity` docs](https://github.com/juanmaAV/go-utils/tree/main/middleware/identity).
+See [`middleware/identity` docs](https://github.com/juanMaAV92/go-utils/tree/main/middleware/identity).
