@@ -1,5 +1,9 @@
 # go-echo-blueprint
 
+[![CI](https://github.com/juanMaAV92/go-echo-blueprint/actions/workflows/ci.yml/badge.svg)](https://github.com/juanMaAV92/go-echo-blueprint/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/juanMaAV92/go-echo-blueprint)](https://goreportcard.com/report/github.com/juanMaAV92/go-echo-blueprint)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Production-ready Echo/Go microservice template. Uses [`go-utils`](https://github.com/juanMaAV92/go-utils) for observability, validation, error handling, and identity propagation.
 
 ## Stack
