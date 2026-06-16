@@ -1,0 +1,15 @@
+meta {
+  name: Health Check
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/health
+  auth: none
+}
+
+docs {
+  # Health Check
+  Devuelve `{ "status": "OK" }` cuando el servicio está arriba.
+}
