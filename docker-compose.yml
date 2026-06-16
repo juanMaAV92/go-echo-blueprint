@@ -1,0 +1,23 @@
+# Local development only — spins up PostgreSQL for running the app.
+# Tests do NOT need this: the repository is mocked, so `make test` runs without a database.
+#
+#   docker compose up -d        # start Postgres (auto-runs migrations/)
+#   make run                    # run the app against it
+#   docker compose down -v      # stop and wipe data
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blueprint
+      POSTGRES_PASSWORD: blueprint
+      POSTGRES_DB: blueprint
+    ports:
+      - "5432:5432"
+    volumes:
+      # SQL files here run once, in order, on first startup.
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blueprint -d blueprint"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
