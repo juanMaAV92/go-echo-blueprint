@@ -1,0 +1,23 @@
+meta {
+  name: Create User (invalid)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "",
+    "email": "not-an-email"
+  }
+}
+
+docs {
+  # Create User (invalid)
+  Cuerpo invalido para ver la respuesta de validacion (`VALIDATION_ERROR`, 422).
+}

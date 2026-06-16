@@ -57,6 +57,9 @@ curl -X POST localhost:8080/go-echo-blueprint/users \
 curl 'localhost:8080/go-echo-blueprint/users?page=1&limit=10'
 ```
 
+A [Bruno](https://www.usebruno.com/) collection lives in `api-collection/` (health + users
+requests, with a `local` environment) if you prefer a GUI over `curl`.
+
 ## Structure
 
 ```
