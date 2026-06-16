@@ -1,0 +1,27 @@
+meta {
+  name: Create User
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Juan Martinez",
+    "email": "juan@example.com"
+  }
+}
+
+docs {
+  # Create User
+  Crea un usuario. El body se valida con go-utils/validator.
+
+  ## Errores posibles
+  - `VALIDATION_ERROR` (422) — campos invalidos
+  - `USER_ALREADY_EXISTS` (409) — email duplicado
+}
