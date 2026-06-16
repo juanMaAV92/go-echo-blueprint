@@ -6,6 +6,8 @@ import (
 
 	"github.com/juanMaAV92/go-echo-blueprint/config"
 	"github.com/juanMaAV92/go-echo-blueprint/internal/health"
+	"github.com/juanMaAV92/go-echo-blueprint/internal/user"
+	"github.com/juanMaAV92/go-utils/database/postgresql"
 	"github.com/juanMaAV92/go-utils/logger"
 	"github.com/juanMaAV92/go-utils/telemetry"
 )
@@ -34,11 +36,29 @@ func Start() {
 		}
 	}()
 
+	// Database — required by the users feature.
+	dbCfg, err := postgresql.ConfigFromEnv("DB")
+	if err != nil {
+		log.Fatal(ctx, "start.db", "invalid database configuration", "error", err)
+		os.Exit(exitFailStartup)
+	}
+	db, err := postgresql.New(dbCfg, log)
+	if err != nil {
+		log.Fatal(ctx, "start.db", "failed to connect to database", "error", err)
+		os.Exit(exitFailStartup)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Error(ctx, "start.db", "error closing database", "error", err)
+		}
+	}()
+
 	srv := New(cfg, log)
 
 	// Wire dependencies — add new services/handlers here
 	handlers := Handlers{
 		Health: health.NewHandler(health.NewService()),
+		User:   user.NewHandler(user.NewService(user.NewPostgresRepository(db, log), log)),
 	}
 	srv.RegisterRoutes(handlers)
 

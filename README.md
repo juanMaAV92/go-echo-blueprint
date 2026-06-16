@@ -9,9 +9,13 @@ Production-ready Echo/Go microservice template. Uses [`go-utils`](https://github
 ## Stack
 
 - **Echo v4** — HTTP framework
-- **go-utils** — logger, telemetry, validator, errors, identity middleware
+- **go-utils** — logger, telemetry, validator, errors, identity middleware, PostgreSQL
+- **PostgreSQL** — persistence via `go-utils/database` (in the users example)
 - **OpenTelemetry** — distributed tracing (OTLP gRPC export)
 - **golangci-lint** — static analysis in CI
+
+It ships with a small **users** example (`create` / `get` / `list`) that shows the
+intended layering end to end: `handler → service → repository (interface) → PostgreSQL`.
 
 ## Getting started
 
@@ -27,26 +31,61 @@ find . -type f -name "*.go" -exec sed -i '' 's|go-echo-blueprint|my-service|g' {
 # 3. Copy env
 cp .env.example .env
 
-# 4. Run
+# 4. Start PostgreSQL (runs migrations automatically) and run the app
+docker compose up -d
 make run
+```
+
+## Users example (CRUD)
+
+A minimal `users` domain demonstrates the full stack. All routes are public so they
+work with plain `curl`; move them under the protected group to require identity.
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/go-echo-blueprint/users` | Create a user (validated body) |
+| `GET` | `/go-echo-blueprint/users/:id` | Get a user by id |
+| `GET` | `/go-echo-blueprint/users?page=1&limit=10` | List users (paginated) |
+
+```bash
+# create
+curl -X POST localhost:8080/go-echo-blueprint/users \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Ada Lovelace","email":"ada@example.com"}'
+
+# list
+curl 'localhost:8080/go-echo-blueprint/users?page=1&limit=10'
 ```
 
 ## Structure
 
 ```
 ├── config/           — configuration loaded from env vars
+├── docker-compose.yml — local PostgreSQL (dev only; tests don't need it)
+├── migrations/       — SQL applied on first DB startup
 ├── server/
-│   ├── start.go      — bootstrap: config → telemetry → wire deps → run
+│   ├── start.go      — bootstrap: config → telemetry → db → wire deps → run
 │   ├── server.go     — Echo setup + graceful shutdown
 │   └── router.go     — middleware + route registration
 ├── internal/
-│   └── health/       — one directory per domain
-│       ├── handler.go  — HTTP layer + RegisterRoutes
-│       └── service.go  — business logic
+│   ├── health/       — one directory per domain
+│   │   ├── handler.go  — HTTP layer + RegisterRoutes
+│   │   └── service.go  — business logic
+│   └── user/         — the CRUD example
+│       ├── handler.go    — HTTP layer (bind, validate, status codes)
+│       ├── service.go    — business logic + error mapping
+│       ├── repository.go — Repository interface + PostgreSQL adapter
+│       ├── entity.go     — persisted model
+│       └── dto.go        — request/response types
 └── tests/
     ├── health_test.go
+    ├── user_test.go      — handler tests against a mocked service
     └── helpers/server.go
 ```
+
+> **Tests need no database.** The repository is an interface, so unit tests run
+> against in-memory mocks — CI never spins up PostgreSQL. The real adapter is
+> exercised only when you run the app against `docker compose`.
 
 ## Adding a new domain
 
@@ -77,6 +116,10 @@ make run
 | `ENVIRONMENT` | — | `local`, `staging`, `production` |
 | `OTEL_EXPORTER_ENDPOINT` | — | OTLP gRPC collector (empty = disabled) |
 | `OTEL_INSECURE` | `true` | Disable TLS for OTLP connection |
+| `DB_HOST` | — | PostgreSQL host |
+| `DB_PORT` | `5432` | PostgreSQL port |
+| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | — | PostgreSQL credentials and database |
+| `DB_SSLMODE` | `require` | `disable` for local docker-compose |
 
 ## Commands
 
