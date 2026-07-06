@@ -4,7 +4,7 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/juanMaAV92/go-echo-blueprint)](https://goreportcard.com/report/github.com/juanMaAV92/go-echo-blueprint)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Production-ready Echo/Go microservice template. Uses [`go-utils`](https://github.com/juanMaAV92/go-utils) for observability, validation, error handling, and identity propagation.
+Production-ready Echo/Go microservice template. Built on [`go-utils`](https://github.com/juanMaAV92/go-utils) ([interactive docs](https://juanmaav92.github.io/go-utils)) for observability, validation, error handling, and identity propagation.
 
 ## Stack
 
@@ -136,7 +136,7 @@ make tidy   # go mod tidy
 
 ## Identity middleware
 
-Protected routes use `identity.Middleware` from go-utils. Configure project-specific headers in `server/router.go`:
+Includes `identity.Middleware` from go-utils, ready to protect routes. Attach it to a route group and configure project-specific headers in `server/router.go`:
 
 ```go
 protected := api.Group("", identity.Middleware(identity.HeaderConfig{
