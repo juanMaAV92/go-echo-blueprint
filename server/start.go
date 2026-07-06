@@ -7,9 +7,9 @@ import (
 	"github.com/juanMaAV92/go-echo-blueprint/config"
 	"github.com/juanMaAV92/go-echo-blueprint/internal/health"
 	"github.com/juanMaAV92/go-echo-blueprint/internal/user"
-	"github.com/juanMaAV92/go-utils/database/postgresql"
-	"github.com/juanMaAV92/go-utils/logger"
-	"github.com/juanMaAV92/go-utils/telemetry"
+	"github.com/juanMaAV92/go-utils/v2/database/postgresql"
+	"github.com/juanMaAV92/go-utils/v2/logger"
+	"github.com/juanMaAV92/go-utils/v2/telemetry"
 )
 
 const (

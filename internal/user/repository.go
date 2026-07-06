@@ -3,8 +3,8 @@ package user
 import (
 	"context"
 
-	"github.com/juanMaAV92/go-utils/database/postgresql"
-	"github.com/juanMaAV92/go-utils/logger"
+	"github.com/juanMaAV92/go-utils/v2/database/postgresql"
+	"github.com/juanMaAV92/go-utils/v2/logger"
 )
 
 const (

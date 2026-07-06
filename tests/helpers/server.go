@@ -5,7 +5,7 @@ import (
 
 	"github.com/juanMaAV92/go-echo-blueprint/config"
 	"github.com/juanMaAV92/go-echo-blueprint/server"
-	"github.com/juanMaAV92/go-utils/logger"
+	"github.com/juanMaAV92/go-utils/v2/logger"
 )
 
 // NewTestServer builds a Server configured for testing.
