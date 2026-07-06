@@ -6,9 +6,9 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/juanMaAV92/go-utils/database/postgresql"
-	utilerrors "github.com/juanMaAV92/go-utils/errors"
-	"github.com/juanMaAV92/go-utils/logger"
+	"github.com/juanMaAV92/go-utils/v2/database/postgresql"
+	utilerrors "github.com/juanMaAV92/go-utils/v2/errors"
+	"github.com/juanMaAV92/go-utils/v2/logger"
 )
 
 // Service holds the user business logic.

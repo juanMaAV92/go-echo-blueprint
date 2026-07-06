@@ -9,9 +9,9 @@ import (
 	"syscall"
 
 	"github.com/juanMaAV92/go-echo-blueprint/config"
-	echoerr "github.com/juanMaAV92/go-utils/errors/echo"
-	"github.com/juanMaAV92/go-utils/logger"
-	"github.com/juanMaAV92/go-utils/validator"
+	echoerr "github.com/juanMaAV92/go-utils/v2/errors/echo"
+	"github.com/juanMaAV92/go-utils/v2/logger"
+	"github.com/juanMaAV92/go-utils/v2/validator"
 	"github.com/labstack/echo/v4"
 )
 

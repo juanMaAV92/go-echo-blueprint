@@ -6,8 +6,8 @@ import (
 
 	"github.com/juanMaAV92/go-echo-blueprint/internal/health"
 	"github.com/juanMaAV92/go-echo-blueprint/tests/helpers"
-	echotest "github.com/juanMaAV92/go-utils/testutil/echo"
-	httptest "github.com/juanMaAV92/go-utils/testutil/http"
+	echotest "github.com/juanMaAV92/go-utils/v2/testutil/echo"
+	httptest "github.com/juanMaAV92/go-utils/v2/testutil/http"
 )
 
 func Test_HealthCheck(t *testing.T) {
