@@ -7,9 +7,9 @@ import (
 
 	"github.com/juanMaAV92/go-echo-blueprint/internal/user"
 	"github.com/juanMaAV92/go-echo-blueprint/tests/helpers"
-	utilerrors "github.com/juanMaAV92/go-utils/errors"
-	echotest "github.com/juanMaAV92/go-utils/testutil/echo"
-	httptest "github.com/juanMaAV92/go-utils/testutil/http"
+	utilerrors "github.com/juanMaAV92/go-utils/v2/errors"
+	echotest "github.com/juanMaAV92/go-utils/v2/testutil/echo"
+	httptest "github.com/juanMaAV92/go-utils/v2/testutil/http"
 )
 
 // mockUserService is a hand-written double implementing user.Service.

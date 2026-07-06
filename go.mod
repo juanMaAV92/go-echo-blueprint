@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
-	github.com/juanMaAV92/go-utils v1.2.1
+	github.com/juanMaAV92/go-utils/v2 v2.0.0
 	github.com/labstack/echo/v4 v4.15.1
 	go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/otelecho v0.63.0
 	gorm.io/gorm v1.31.1
