@@ -1,108 +1,106 @@
-# go-echo-blueprint
+# Go Echo Blueprint
 
 [![CI](https://github.com/juanMaAV92/go-echo-blueprint/actions/workflows/ci.yml/badge.svg)](https://github.com/juanMaAV92/go-echo-blueprint/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/juanMaAV92/go-echo-blueprint)](https://goreportcard.com/report/github.com/juanMaAV92/go-echo-blueprint)
+![Echo](https://img.shields.io/badge/Echo-v4-4695EB?logo=echo&logoColor=white)
+![Go](https://img.shields.io/badge/Go-1.25-00ADD8?logo=go&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Production-ready Echo/Go microservice template. Built on [`go-utils`](https://github.com/juanMaAV92/go-utils) ([interactive docs](https://juanmaav92.github.io/go-utils)) for observability, validation, error handling, and identity propagation.
+Template de producción para microservicios y APIs en **Go** usando el framework **Echo**, integrado con [`go-utils`](https://github.com/juanMaAV92/go-utils) ([documentación interactiva](https://juanmaav92.github.io/go-utils)) para observabilidad, validación, manejo estructurado de errores y propagación de identidad.
 
 ## Stack
 
-- **Echo v4** — HTTP framework
-- **go-utils** — logger, telemetry, validator, errors, identity middleware, PostgreSQL
-- **PostgreSQL** — persistence via `go-utils/database` (in the users example)
-- **OpenTelemetry** — distributed tracing (OTLP gRPC export)
-- **golangci-lint** — static analysis in CI
+- **Echo v4** — Framework HTTP
+- **go-utils** — Logger estructurado, telemetría, validador, errores, middleware de identidad y base de datos (PostgreSQL)
+- **PostgreSQL** — Persistencia a través de `go-utils/database` (en el ejemplo de users)
+- **OpenTelemetry** — Tracing distribuido con exportador OTLP gRPC
+- **golangci-lint** — Análisis estático en el pipeline de CI
 
-It ships with a small **users** example (`create` / `get` / `list`) that shows the
-intended layering end to end: `handler → service → repository (interface) → PostgreSQL`.
+Incluye un ejemplo básico de **users** (`create` / `get` / `list`) que muestra la arquitectura por capas de extremo a extremo: `handler → service → repository (interface) → PostgreSQL`.
 
-## Getting started
+## Primeros pasos
 
 ```bash
-# 1. Clone and rename
-cp -r go-echo-blueprint my-service
-cd my-service
+# 1. Clonar y renombrar
+cp -r go-echo-blueprint mi-servicio
+cd mi-servicio
 
-# 2. Update module name
-find . -type f -name "*.go" -exec sed -i '' 's|go-echo-blueprint|my-service|g' {} +
-# Update go.mod module line and config/config.go ServiceName
+# 2. Actualizar el nombre del módulo
+find . -type f -name "*.go" -exec sed -i '' 's|go-echo-blueprint|mi-servicio|g' {} +
+# Actualiza también la línea del módulo en go.mod y config/config.go (ServiceName)
 
-# 3. Copy env
+# 3. Copiar las variables de entorno
 cp .env.example .env
 
-# 4. Start PostgreSQL (runs migrations automatically) and run the app
+# 4. Iniciar PostgreSQL (ejecuta migraciones automáticamente) y correr la app
 docker compose up -d
 make run
 ```
 
-## Users example (CRUD)
+## Ejemplo: Users (CRUD)
 
-A minimal `users` domain demonstrates the full stack. All routes are public so they
-work with plain `curl`; move them under the protected group to require identity.
+Un dominio básico de `users` demuestra la integración de todas las capas. Todas las rutas son públicas para facilitar pruebas directas con `curl`; puedes moverlas bajo el grupo protegido para exigir autenticación con identity.
 
-| Method | Path | Description |
+| Método | Ruta | Descripción |
 |---|---|---|
-| `POST` | `/go-echo-blueprint/users` | Create a user (validated body) |
-| `GET` | `/go-echo-blueprint/users/:id` | Get a user by id |
-| `GET` | `/go-echo-blueprint/users?page=1&limit=10` | List users (paginated) |
+| `POST` | `/go-echo-blueprint/users` | Crear un usuario (cuerpo validado) |
+| `GET` | `/go-echo-blueprint/users/:id` | Obtener un usuario por ID |
+| `GET` | `/go-echo-blueprint/users?page=1&limit=10` | Listar usuarios (paginado) |
 
 ```bash
-# create
+# Crear usuario
 curl -X POST localhost:8080/go-echo-blueprint/users \
   -H 'Content-Type: application/json' \
   -d '{"name":"Ada Lovelace","email":"ada@example.com"}'
 
-# list
+# Listar usuarios
 curl 'localhost:8080/go-echo-blueprint/users?page=1&limit=10'
 ```
 
-A [Bruno](https://www.usebruno.com/) collection lives in `api-collection/` (health + users
-requests, with a `local` environment) if you prefer a GUI over `curl`.
+Si prefieres usar una interfaz gráfica en lugar de `curl`, en `api-collection/` tienes disponible una colección de [Bruno](https://www.usebruno.com/) con el entorno `local` preconfigurado (health y endpoints de users).
 
-## Structure
+## Estructura de archivos
 
 ```
-├── config/           — configuration loaded from env vars
-├── docker-compose.yml — local PostgreSQL (dev only; tests don't need it)
-├── migrations/       — SQL applied on first DB startup
+├── config/           — Configuración cargada desde variables de entorno
+├── docker-compose.yml — PostgreSQL para desarrollo local (las pruebas no lo requieren)
+├── migrations/       — Scripts SQL aplicados automáticamente al iniciar la base de datos
 ├── server/
-│   ├── start.go      — bootstrap: config → telemetry → db → wire deps → run
-│   ├── server.go     — Echo setup + graceful shutdown
-│   └── router.go     — middleware + route registration
+├── server/
+│   ├── start.go      — Bootstrap: config → telemetría → db → cablear dependencias → ejecutar
+│   ├── server.go     — Configuración de Echo y apagado gradual (graceful shutdown)
+│   └── router.go     — Registro de middlewares y rutas HTTP
 ├── internal/
-│   ├── health/       — one directory per domain
-│   │   ├── handler.go  — HTTP layer + RegisterRoutes
-│   │   └── service.go  — business logic
-│   └── user/         — the CRUD example
-│       ├── handler.go    — HTTP layer (bind, validate, status codes)
-│       ├── service.go    — business logic + error mapping
-│       ├── repository.go — Repository interface + PostgreSQL adapter
-│       ├── entity.go     — persisted model
-│       └── dto.go        — request/response types
+│   ├── health/       — Un directorio por cada dominio
+│   │   ├── handler.go  — Capa HTTP y registro de rutas
+│   │   └── service.go  — Lógica de negocio
+│   └── user/         — Ejemplo de CRUD completo
+│       ├── handler.go    — Capa HTTP (binding, validación, mapeo de códigos de estado)
+│       ├── service.go    — Lógica de negocio y mapeo de errores
+│       ├── repository.go — Interfaz del repositorio y adaptador PostgreSQL
+│       ├── entity.go     — Modelo persistido en BD
+│       └── dto.go        — Tipos de request/response
 └── tests/
     ├── health_test.go
-    ├── user_test.go      — handler tests against a mocked service
+    ├── user_test.go      — Pruebas unitarias del handler usando un servicio mockeado
     └── helpers/server.go
 ```
 
-> **Tests need no database.** The repository is an interface, so unit tests run
-> against in-memory mocks — CI never spins up PostgreSQL. The real adapter is
-> exercised only when you run the app against `docker compose`.
+> **Las pruebas no necesitan base de datos.** Dado que el repositorio es una interfaz, los tests de unidad se ejecutan contra mocks en memoria. El pipeline de CI nunca requiere levantar PostgreSQL. El adaptador real solo se ejecuta al correr la aplicación localmente o en entornos reales.
 
-## Adding a new domain
+## Agregar un nuevo dominio
 
-1. Create `internal/<domain>/service.go` — define `Service` interface and implementation
-2. Create `internal/<domain>/handler.go` — define `Handler` interface, `RegisterRoutes`, and implementation
-3. Register in `server/router.go`:
+1. Crea `internal/<dominio>/service.go` — define la interfaz `Service` y su implementación.
+2. Crea `internal/<dominio>/handler.go` — define la interfaz `Handler`, `RegisterRoutes` y su implementación.
+3. Regístralo en `server/router.go`:
    ```go
-   // in Handlers struct
+   // En la estructura de Handlers
    Orders orders.Handler
-
-   // in RegisterRoutes
+   ```
+   ```go
+   // En RegisterRoutes
    orders.RegisterRoutes(protected, h.Orders)
    ```
-4. Wire in `server/start.go`:
+4. Cablea la dependencia en `server/start.go`:
    ```go
    handlers := Handlers{
        Health: health.NewHandler(health.NewService()),
@@ -110,21 +108,21 @@ requests, with a `local` environment) if you prefer a GUI over `curl`.
    }
    ```
 
-## Environment variables
+## Variables de entorno
 
-| Variable | Default | Description |
+| Variable | Valor por defecto | Descripción |
 |---|---|---|
-| `PORT` | `8080` | HTTP listen port |
-| `GRACEFUL_TIME` | `10s` | Graceful shutdown timeout |
+| `PORT` | `8080` | Puerto de escucha HTTP |
+| `GRACEFUL_TIME` | `10s` | Timeout para el apagado gradual |
 | `ENVIRONMENT` | — | `local`, `staging`, `production` |
-| `OTEL_EXPORTER_ENDPOINT` | — | OTLP gRPC collector (empty = disabled) |
-| `OTEL_INSECURE` | `true` | Disable TLS for OTLP connection |
-| `DB_HOST` | — | PostgreSQL host |
-| `DB_PORT` | `5432` | PostgreSQL port |
-| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | — | PostgreSQL credentials and database |
-| `DB_SSLMODE` | `require` | `disable` for local docker-compose |
+| `OTEL_EXPORTER_ENDPOINT` | — | Endpoint del colector OTLP gRPC (vacío = desactivado) |
+| `OTEL_INSECURE` | `true` | Desactivar TLS para la conexión de OTel |
+| `DB_HOST` | — | Host de PostgreSQL |
+| `DB_PORT` | `5432` | Puerto de PostgreSQL |
+| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | — | Credenciales y nombre de la base de datos |
+| `DB_SSLMODE` | `require` | Modo SSL (`disable` para el docker-compose local) |
 
-## Commands
+## Comandos disponibles
 
 ```bash
 make run    # go run main.go
@@ -134,9 +132,9 @@ make lint   # golangci-lint run
 make tidy   # go mod tidy
 ```
 
-## Identity middleware
+## Middleware de identidad
 
-Includes `identity.Middleware` from go-utils, ready to protect routes. Attach it to a route group and configure project-specific headers in `server/router.go`:
+Incluye `identity.Middleware` de `go-utils`, preconfigurado para proteger rutas. Adjúntalo a un grupo de rutas y configura las cabeceras personalizadas de tu proyecto en `server/router.go`:
 
 ```go
 protected := api.Group("", identity.Middleware(identity.HeaderConfig{
@@ -144,4 +142,4 @@ protected := api.Group("", identity.Middleware(identity.HeaderConfig{
 }))
 ```
 
-See [`middleware/identity` docs](https://github.com/juanMaAV92/go-utils/tree/main/middleware/identity).
+Consulta la [documentación de `middleware/identity`](https://github.com/juanMaAV92/go-utils/tree/main/middleware/identity).
