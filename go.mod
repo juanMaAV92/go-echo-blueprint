@@ -8,7 +8,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/joho/godotenv v1.5.1
-	github.com/juanMaAV92/go-utils v1.2.2-0.20261231200633-93d52025fb27
+	github.com/juanMaAV92/go-utils v1.2.2-0.20261231231814-33103ba604b8
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
