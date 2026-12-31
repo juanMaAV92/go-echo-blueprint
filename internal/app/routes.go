@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/juanMaAV92/go-blueprint/internal/user"
 	apperrors "github.com/juanMaAV92/go-utils/errors"
 	"github.com/juanMaAV92/go-utils/logger"
 	"github.com/juanMaAV92/go-utils/postgres"
@@ -12,7 +13,7 @@ import (
 
 var healthPaths = []string{"/health", "/health/live", "/health/ready"}
 
-func (a *App) routes(log logger.Logger, checks ...web.Check) {
+func (a *App) routes(users *user.Service, log logger.Logger, checks ...web.Check) {
 	a.mux.Use(
 		web.RequestID(),
 		except(web.Trace(), healthPaths...),
@@ -24,6 +25,8 @@ func (a *App) routes(log logger.Logger, checks ...web.Check) {
 	a.mux.HandleHTTP("GET /health", ready)
 	a.mux.HandleHTTP("GET /health/ready", ready)
 	a.mux.HandleHTTP("GET /health/live", a.Live())
+
+	user.Routes(func(pattern string, h web.Handler) { a.mux.Handle(pattern, Errors(h)) }, users)
 }
 
 // Errors gives their code to the failures that any route can have.

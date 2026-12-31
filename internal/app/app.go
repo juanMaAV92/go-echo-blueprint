@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/juanMaAV92/go-blueprint/internal/config"
 	"github.com/juanMaAV92/go-blueprint/internal/tracing"
+	"github.com/juanMaAV92/go-blueprint/internal/user"
 	"github.com/juanMaAV92/go-blueprint/migrations"
 	"github.com/juanMaAV92/go-utils/logger"
 	"github.com/juanMaAV92/go-utils/postgres"
@@ -67,7 +68,11 @@ func New(ctx context.Context, cfg config.Config, log logger.Logger) (_ *App, err
 	a.Server = web.NewServer(fmt.Sprintf(":%d", cfg.Port), a.mux, log,
 		web.WithDrainDelay(cfg.ShutdownDelay), web.WithShutdownTimeout(cfg.ShutdownTimeout), web.WithCloseTimeout(closeTimeout))
 	a.OnClose("app", a.Close)
-	a.routes(log, web.Check{Name: "database", Fn: func(ctx context.Context) error {
+	users := user.NewService(user.Deps{
+		Users: user.NewPostgres(a.db),
+		Tx:    func(ctx context.Context, fn func(ctx context.Context) error) error { return a.db.Tx(ctx, fn) },
+	})
+	a.routes(users, log, web.Check{Name: "database", Fn: func(ctx context.Context) error {
 		return health.Ping(tracing.Unsampled(ctx))
 	}})
 	return a, nil
