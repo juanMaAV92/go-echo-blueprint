@@ -56,6 +56,20 @@ func (p *Postgres) List(ctx context.Context, params pagination.Params) (paginati
 	return postgres.Paginate[User](ctx, p.db, postgres.NewFilter().OrderBy("id").Page(params), "SELECT "+columns+" FROM users")
 }
 
+// LinkAccount only writes if there is no account: of two requests at once, one wins.
+func (p *Postgres) LinkAccount(ctx context.Context, id uuid.UUID, accountID string) (bool, error) {
+	n, err := postgres.Exec(ctx, p.db,
+		"UPDATE users SET account_id = $2, version = version + 1 WHERE id = $1 AND account_id IS NULL", id, accountID)
+	return n == 1, err
+}
+
+// UnlinkAccount leaves alone an account that another request linked.
+func (p *Postgres) UnlinkAccount(ctx context.Context, id uuid.UUID, accountID string) error {
+	_, err := postgres.Exec(ctx, p.db,
+		"UPDATE users SET account_id = NULL, version = version + 1 WHERE id = $1 AND account_id = $2", id, accountID)
+	return err
+}
+
 // known turns the rejections of the database that have a meaning into errors of the domain.
 // Asking first whether an email is free would leave a gap between the question and the write.
 func known(err error) error {

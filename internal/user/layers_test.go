@@ -9,7 +9,7 @@ import (
 
 // The business logic does not know HTTP, SQL nor how other services are called.
 func TestLayers(t *testing.T) {
-	for _, file := range []string{"user.go", "service.go"} {
+	for _, file := range []string{"user.go", "service.go", "link.go", "profile.go", "events.go"} {
 		f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
 		if err != nil {
 			t.Fatal(err)

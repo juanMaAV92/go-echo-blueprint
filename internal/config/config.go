@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/juanMaAV92/go-blueprint/internal/client"
 	"github.com/juanMaAV92/go-utils/env"
 	"github.com/juanMaAV92/go-utils/postgres"
 )
@@ -27,6 +29,12 @@ type Config struct {
 	DB               postgres.Config `envPrefix:"DB"`
 	StatementTimeout time.Duration   `env:"DB_STATEMENT_TIMEOUT" default:"10s"`
 	MigrateAtStart   *bool           `env:"DB_MIGRATE_AT_START"` // nil is only in local
+
+	Account      client.Config `envPrefix:"ACCOUNT"`
+	Notification client.Config `envPrefix:"NOTIFICATION"`
+
+	JobsEnabled  bool `env:"JOBS_ENABLED" default:"true"`
+	RelayEnabled bool `env:"OUTBOX_RELAY_ENABLED" default:"true"` // without it this instance only stores the events
 
 	TraceEndpoint string  `env:"OTEL_EXPORTER_ENDPOINT"` // host:port of the collector; empty exports nothing
 	TraceInsecure bool    `env:"OTEL_INSECURE" default:"true"`
@@ -62,5 +70,25 @@ func Load() (Config, error) {
 	if env.GetEnv("DB_ACQUIRE_TIMEOUT") == "" {
 		cfg.DB.AcquireTimeout = acquireTimeout
 	}
+	if cfg.Account.URL == "" {
+		cfg.Account.URL = "http://localhost:8090"
+	}
+	if cfg.Notification.URL == "" {
+		cfg.Notification.URL = "http://localhost:8089"
+	}
+	if err := errors.Join(check("ACCOUNT", cfg.Account), check("NOTIFICATION", cfg.Notification)); err != nil {
+		return Config{}, fmt.Errorf("configuration: %w", err)
+	}
 	return cfg, nil
+}
+
+func check(prefix string, c client.Config) error {
+	var errs []error
+	if u, err := url.Parse(c.URL); err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
+		errs = append(errs, fmt.Errorf("%s_URL must be an http or https address", prefix))
+	}
+	if c.Timeout <= 0 {
+		errs = append(errs, fmt.Errorf("%s_TIMEOUT must be more than 0", prefix))
+	}
+	return errors.Join(errs...)
 }

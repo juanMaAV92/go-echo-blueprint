@@ -74,3 +74,11 @@ func errVersionConflict(id uuid.UUID, expected *int64, current int64) error {
 		[]string{fmt.Sprintf("User %s was modified by someone else; reload and try again", id)}).
 		WithDetails(details)
 }
+
+const codeAlreadyLinked = "ACCOUNT_ALREADY_LINKED"
+
+// errAlreadyLinked means that another request linked an account to the user in the meantime.
+func errAlreadyLinked(id uuid.UUID) error {
+	return errors.New(http.StatusConflict, codeAlreadyLinked, []string{fmt.Sprintf("User %s already has an account", id)}).
+		WithDetails(map[string]any{"user_id": id})
+}

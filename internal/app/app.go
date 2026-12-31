@@ -10,7 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/juanMaAV92/go-blueprint/internal/client"
 	"github.com/juanMaAV92/go-blueprint/internal/config"
+	"github.com/juanMaAV92/go-blueprint/internal/events"
+	"github.com/juanMaAV92/go-blueprint/internal/jobs"
 	"github.com/juanMaAV92/go-blueprint/internal/tracing"
 	"github.com/juanMaAV92/go-blueprint/internal/user"
 	"github.com/juanMaAV92/go-blueprint/migrations"
@@ -28,6 +31,7 @@ type App struct {
 	*web.Server
 	mux     *web.Mux
 	db      *postgres.DB
+	events  *events.Bus
 	closers []func(ctx context.Context) error // in the order they must run
 }
 
@@ -68,14 +72,50 @@ func New(ctx context.Context, cfg config.Config, log logger.Logger) (_ *App, err
 	a.Server = web.NewServer(fmt.Sprintf(":%d", cfg.Port), a.mux, log,
 		web.WithDrainDelay(cfg.ShutdownDelay), web.WithShutdownTimeout(cfg.ShutdownTimeout), web.WithCloseTimeout(closeTimeout))
 	a.OnClose("app", a.Close)
+
+	a.events = events.NewBus(a.db, log)
+	a.closeFirst(a.events.Stop)
 	users := user.NewService(user.Deps{
 		Users: user.NewPostgres(a.db),
 		Tx:    func(ctx context.Context, fn func(ctx context.Context) error) error { return a.db.Tx(ctx, fn) },
+
+		Publish:       a.events.Publish,
+		Accounts:      client.NewAccounts(cfg.Account, log),
+		Notifications: client.NewNotifications(cfg.Notification, log),
+		Log:           log,
 	})
+	users.Handle(a.events)
 	a.routes(users, log, web.Check{Name: "database", Fn: func(ctx context.Context) error {
 		return health.Ping(tracing.Unsampled(ctx))
 	}})
+
+	// The last thing: nothing can fail after this.
+	if cfg.RelayEnabled {
+		a.events.Start()
+	}
+	if cfg.JobsEnabled {
+		a.every(log, "user-stats", 5*time.Minute, users.ReportTotal)
+	}
 	return a, nil
+}
+
+// every runs fn each interval until the service closes. See jobs.Every.
+func (a *App) every(log logger.Logger, name string, interval time.Duration, fn func(ctx context.Context)) {
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		jobs.Every(ctx, log, name, interval, fn)
+	}()
+	a.closeFirst(func(ctx context.Context) error {
+		cancel()
+		select {
+		case <-ended:
+			return nil
+		case <-ctx.Done():
+			return fmt.Errorf("the job %s did not end in time: %w", name, ctx.Err())
+		}
+	})
 }
 
 // closeFirst registers how to close a resource, before those already registered.
@@ -96,11 +136,14 @@ func (a *App) Close(ctx context.Context) error {
 // Handler returns all the routes, with their middlewares.
 func (a *App) Handler() http.Handler { return a.mux }
 
-// Mux and Database let the tests add routes and queries.
+// Mux, Database and Events let the tests add routes and queries.
 func (a *App) Mux() *web.Mux { return a.mux }
 
 // Database returns the pool the requests use.
 func (a *App) Database() *postgres.DB { return a.db }
+
+// Events returns the bus: a test delivers what was published with RunOnce.
+func (a *App) Events() *events.Bus { return a.events }
 
 // Migrate applies the migrations that are missing.
 func Migrate(ctx context.Context, cfg config.Config) error {

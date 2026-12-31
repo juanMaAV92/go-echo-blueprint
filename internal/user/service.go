@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/juanMaAV92/go-blueprint/internal/events"
+	"github.com/juanMaAV92/go-utils/logger"
 	"github.com/juanMaAV92/go-utils/pagination"
 )
 
@@ -18,6 +20,26 @@ type Repository interface {
 	// Find fails with USER_NOT_FOUND.
 	Find(ctx context.Context, id uuid.UUID) (User, error)
 	List(ctx context.Context, p pagination.Params) (pagination.Page[User], error)
+	// LinkAccount saves the account of a user that has none, and reports whether it did.
+	LinkAccount(ctx context.Context, id uuid.UUID, accountID string) (bool, error)
+	// UnlinkAccount clears the account of a user if it is accountID.
+	UnlinkAccount(ctx context.Context, id uuid.UUID, accountID string) error
+}
+
+// Accounts is the service that has the accounts. Its errors are ready for the caller.
+type Accounts interface {
+	// Create makes an account. The same key never makes a second one.
+	Create(ctx context.Context, key uuid.UUID, email string) (id string, err error)
+	// DeleteByKey deletes the account made with key. It is not an error if there is none.
+	DeleteByKey(ctx context.Context, key uuid.UUID) error
+	Find(ctx context.Context, id string) (Account, error)
+}
+
+// Notifications is the service that talks to the users.
+type Notifications interface {
+	Preferences(ctx context.Context, userID uuid.UUID) (Preferences, error)
+	// SendWelcome sends an email. The same key never sends a second one.
+	SendWelcome(ctx context.Context, key uuid.UUID, name, email string) error
 }
 
 // Deps is what the service needs from the outside.
@@ -25,6 +47,11 @@ type Deps struct {
 	Users Repository
 	// Tx runs fn in a transaction: it is committed if fn returns nil.
 	Tx func(ctx context.Context, fn func(ctx context.Context) error) error
+	// Publish stores an event in the transaction of ctx.
+	Publish       func(ctx context.Context, e events.Event) error
+	Accounts      Accounts
+	Notifications Notifications
+	Log           logger.Logger
 }
 
 // Service has the operations on users.
@@ -40,7 +67,12 @@ func (s *Service) Create(ctx context.Context, c Changes) (User, error) {
 		return User{}, err
 	}
 	u := User{ID: uuid.New(), Name: c.Name, Email: c.Email, Age: c.Age}
-	return u, s.Tx(ctx, func(ctx context.Context) error { return s.Users.Insert(ctx, u) })
+	return u, s.Tx(ctx, func(ctx context.Context) error {
+		if err := s.Users.Insert(ctx, u); err != nil {
+			return err
+		}
+		return s.Publish(ctx, Created{ID: u.ID, Name: u.Name, Email: u.Email})
+	})
 }
 
 // Update changes a user. With expected it fails if someone else changed it after that version.
@@ -51,7 +83,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, c Changes, expected 
 	}
 	err = s.Tx(ctx, func(ctx context.Context) error {
 		u, err = s.Users.Update(ctx, id, c, expected)
-		return err
+		if err != nil {
+			return err
+		}
+		return s.Publish(ctx, Updated{ID: u.ID, Version: u.Version})
 	})
 	return u, err
 }

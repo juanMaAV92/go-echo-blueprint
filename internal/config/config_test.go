@@ -9,7 +9,8 @@ import (
 func setEnv(t *testing.T, vars map[string]string) {
 	t.Helper()
 	t.Chdir(t.TempDir()) // without the .env of the developer
-	for _, name := range []string{"ENVIRONMENT", "PORT", "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_ACQUIRE_TIMEOUT", "DB_MIGRATE_AT_START"} {
+	for _, name := range []string{"ENVIRONMENT", "PORT", "DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_ACQUIRE_TIMEOUT", "DB_MIGRATE_AT_START",
+		"ACCOUNT_URL", "ACCOUNT_TIMEOUT", "NOTIFICATION_URL", "NOTIFICATION_TIMEOUT", "JOBS_ENABLED", "OUTBOX_RELAY_ENABLED"} {
 		t.Setenv(name, vars[name])
 	}
 }
@@ -54,5 +55,24 @@ func TestLoad_Defaults(t *testing.T) {
 	setEnv(t, database("ENVIRONMENT", "prod", "DB_MIGRATE_AT_START", "true"))
 	if prod, err := Load(); err != nil || !prod.Migrate() {
 		t.Errorf("got %+v, %v", prod, err)
+	}
+}
+
+func TestLoad_Services(t *testing.T) {
+	setEnv(t, database())
+	cfg, err := Load()
+	if err != nil || cfg.Account.URL != "http://localhost:8090" || cfg.Notification.URL != "http://localhost:8089" ||
+		cfg.Account.Timeout != 5*time.Second || !cfg.JobsEnabled || !cfg.RelayEnabled {
+		t.Errorf("got %+v, %v", cfg, err)
+	}
+	setEnv(t, database("ACCOUNT_URL", "https://accounts/v1", "NOTIFICATION_TIMEOUT", "1s", "JOBS_ENABLED", "false"))
+	cfg, err = Load()
+	if err != nil || cfg.Account.URL != "https://accounts/v1" || cfg.Notification.Timeout != time.Second || cfg.JobsEnabled {
+		t.Errorf("got %+v, %v", cfg, err)
+	}
+	// Better when it starts than in the first request.
+	setEnv(t, database("ACCOUNT_URL", "accounts:80", "NOTIFICATION_TIMEOUT", "0s"))
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "ACCOUNT_URL") || !strings.Contains(err.Error(), "NOTIFICATION_TIMEOUT") {
+		t.Errorf("got %v", err)
 	}
 }

@@ -42,6 +42,8 @@ func Routes(handle func(pattern string, h web.Handler), users *Service) {
 	handle("GET /users", h.list)
 	handle("GET /users/{id}", h.get)
 	handle("PUT /users/{id}", h.update)
+	handle("POST /users/{id}/account", h.linkAccount)
+	handle("GET /users/{id}/profile", h.profile)
 }
 
 func (h handler) create(w http.ResponseWriter, r *http.Request) error {
@@ -70,6 +72,46 @@ func (h handler) update(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return answer(w, http.StatusOK)(h.users.Update(r.Context(), id, in.changes(), in.Version))
+}
+
+func (h handler) linkAccount(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	return answer(w, http.StatusOK)(h.users.LinkAccount(r.Context(), id))
+}
+
+type profileResponse struct {
+	User        response            `json:"user"`
+	Account     *accountResponse    `json:"account"` // null while there is none
+	Preferences preferencesResponse `json:"preferences"`
+}
+
+type accountResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+type preferencesResponse struct {
+	Email bool `json:"email"`
+	Push  bool `json:"push"`
+}
+
+func (h handler) profile(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r)
+	if err != nil {
+		return err
+	}
+	p, err := h.users.Profile(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	out := profileResponse{User: toResponse(p.User), Preferences: preferencesResponse(p.Preferences)}
+	if p.Account != nil {
+		out.Account = new(accountResponse(*p.Account))
+	}
+	return web.JSON(w, http.StatusOK, out)
 }
 
 func (h handler) list(w http.ResponseWriter, r *http.Request) error {

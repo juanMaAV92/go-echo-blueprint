@@ -136,6 +136,7 @@ func TestMigrate(t *testing.T) {
 
 func TestRun_FinishesWhatIsInProgress(t *testing.T) {
 	cfg := apptest.Config(t)
+	cfg.JobsEnabled, cfg.RelayEnabled = true, true
 	a, err := app.New(t.Context(), cfg, &apptest.Log{})
 	if err != nil {
 		t.Fatal(err)
