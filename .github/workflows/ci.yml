@@ -6,25 +6,63 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: '1.26.12'
+
 jobs:
-  ci:
+  lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: "1.25.0"
-          cache: true
+          go-version: ${{ env.GO_VERSION }}
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.12.2
+          args: --timeout=5m
 
-      - name: Download dependencies
-        run: go mod download
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: scripts/test-db.sh go test -race -coverprofile=coverage.out -coverpkg=./... ./...
 
-      - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
-      - name: Lint
-        run: golangci-lint run --timeout=5m
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t blueprint:ci .
+      - run: IMAGE=blueprint:ci scripts/check-shutdown.sh
 
-      - name: Test
-        run: go test ./... -race -coverprofile=coverage.out -covermode=atomic
+  # blueprint:start
+  new-service:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Generate a service and test it
+        run: |
+          scripts/new-service.sh demo example.com/acme/demo "$RUNNER_TEMP/demo"
+          cd "$RUNNER_TEMP/demo"
+          if grep -rIi blueprint .; then echo "the old name is still there" >&2; exit 1; fi
+          go vet ./...
+          scripts/test-db.sh go test ./...
+  # blueprint:end

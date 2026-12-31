@@ -1,0 +1,8 @@
+# Only what the build needs. A .env must never get into a layer.
+*
+!go.mod
+!go.sum
+!main.go
+!internal
+!migrations
+**/*_test.go

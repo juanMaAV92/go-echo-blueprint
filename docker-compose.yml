@@ -1,0 +1,18 @@
+# The database of the local environment. The service creates its tables when it starts.
+#
+#   docker compose up -d
+#   docker compose down -v    # stops it and deletes its data
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: blueprint
+      POSTGRES_PASSWORD: blueprint
+      POSTGRES_DB: blueprint
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U blueprint -d blueprint"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
