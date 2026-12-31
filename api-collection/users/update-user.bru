@@ -1,0 +1,45 @@
+meta {
+  name: Update User
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{baseUrl}}/users/:id
+  body: json
+  auth: none
+}
+
+params:path {
+  id: {{userId}}
+}
+
+body:json {
+  {
+    "name": "Ana Ruiz Gómez",
+    "email": "{{email}}",
+    "age": 26,
+    "version": 0
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.version: eq 1
+}
+
+docs {
+  # Update User
+
+  Reemplaza nombre, correo y edad, y publica `user.updated`.
+
+  | Escenario | Resultado |
+  |-----------|-----------|
+  | Sin `version` | 200; gana el último en guardar |
+  | `version` igual a la actual | 200; `version` + 1 |
+  | `version` vieja | 409 `USER_VERSION_CONFLICT` |
+  | Correo de otro usuario | 409 `USER_EMAIL_TAKEN` |
+  | Datos inválidos, aunque la versión sea vieja | 400 `VALIDATION_FAILED` |
+  | Cuerpo ilegible o `version` no numérica | 400 `INVALID_REQUEST_BODY` |
+  | El id no existe o no es un UUID | 404 `USER_NOT_FOUND` |
+}

@@ -1,0 +1,32 @@
+meta {
+  name: Link Account
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/users/:id/account
+  body: none
+  auth: none
+}
+
+params:path {
+  id: {{userId}}
+}
+
+assert {
+  res.status: in 200, 503
+}
+
+docs {
+  # Link Account
+
+  Crea una cuenta en el servicio de cuentas (`ACCOUNT_URL`) y guarda su id en el usuario, como saga.
+  Repetirlo devuelve el mismo usuario sin crear otra. En local responde 503 si no hay un servicio de
+  cuentas.
+
+  ## Errores posibles
+  - `USER_NOT_FOUND` (404)
+  - `ACCOUNT_SERVICE_TIMEOUT` (504)
+  - `ACCOUNT_SERVICE_UNAVAILABLE` (503)
+}

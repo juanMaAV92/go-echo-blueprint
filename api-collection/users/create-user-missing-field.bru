@@ -1,0 +1,29 @@
+meta {
+  name: Create User - Falta un campo
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "email": "ana@example.com",
+    "age": 25
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_FAILED
+}
+
+docs {
+  # Create User - Falta un campo
+
+  Un campo que falta es una regla que no se cumple, no un cuerpo ilegible.
+}

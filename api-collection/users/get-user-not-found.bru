@@ -1,0 +1,28 @@
+meta {
+  name: Get User - No existe
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/users/:id
+  body: none
+  auth: none
+}
+
+params:path {
+  id: no-existe
+}
+
+assert {
+  res.status: eq 404
+  res.body.code: eq USER_NOT_FOUND
+  res.body.messages: isArray
+  res.body.details.user_id: eq no-existe
+}
+
+docs {
+  # Get User - No existe
+
+  Un error tiene `code`, `messages` y, si hay datos útiles, `details`.
+}

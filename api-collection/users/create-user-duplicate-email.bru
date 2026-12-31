@@ -1,0 +1,30 @@
+meta {
+  name: Create User - Correo repetido
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Otra persona",
+    "email": " {{email}} ",
+    "age": 30
+  }
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq USER_EMAIL_TAKEN
+}
+
+docs {
+  # Create User - Correo repetido
+
+  El correo se compara sin espacios alrededor y en minúsculas. No crea nada.
+}

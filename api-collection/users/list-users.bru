@@ -1,11 +1,12 @@
 meta {
   name: List Users
   type: http
-  seq: 4
+  seq: 8
 }
 
 get {
   url: {{baseUrl}}/users?page=1&limit=10
+  body: none
   auth: none
 }
 
@@ -14,7 +15,17 @@ params:query {
   limit: 10
 }
 
+assert {
+  res.status: eq 200
+  res.body.data: isArray
+  res.body.meta.page: eq 1
+  res.body.meta.limit: eq 10
+  res.body.meta.total: gte 1
+  res.body.meta.last_page: gte 1
+}
+
 docs {
   # List Users
-  Lista usuarios paginados. Devuelve `users`, `page`, `limit` y `total`.
+
+  Una página de usuarios en `data`, y su `meta`: `total`, `page`, `limit` y `last_page`.
 }
