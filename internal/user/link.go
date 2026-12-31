@@ -21,8 +21,9 @@ const undoTimeout = 15 * time.Second
 // at once the database decides which one wins; the other deletes its account and returns the
 // user as the winner left it.
 //
-// A user never keeps the id of a deleted account: first the link is cleared, and if that fails
-// the account stays. It also stays if the process dies midway, because the undo is in memory.
+// A user never keeps the id of a deleted account: if the link may be saved, first it is cleared,
+// and if that fails the account stays. It also stays if the process dies midway, because the undo
+// is in memory, or if the other service creates it after it was told to delete it.
 func (s *Service) LinkAccount(ctx context.Context, id uuid.UUID) (User, error) {
 	u, err := s.Users.Find(ctx, id)
 	if err != nil || u.AccountID != nil {
@@ -38,12 +39,18 @@ func (s *Service) LinkAccount(ctx context.Context, id uuid.UUID) (User, error) {
 }
 
 func (s *Service) link(ctx context.Context, u User) (linked User, err error) {
-	key := uuid.New() // chosen here, to delete the account even if its creation never answered
+	key := uuid.New()   // chosen here, to delete the account even if its creation never answered
+	maybeSaved := false // the transaction got to its commit, whose answer can be lost
 	err = saga.Run(ctx, "link_account", s.Log, func(sg *saga.Saga) error {
 		accountID, err := saga.Do(sg, "create_account",
 			func(ctx context.Context) (string, error) { return s.Accounts.Create(ctx, key, u.Email) },
-			func(ctx context.Context, accountID string, _ error) error {
-				if accountID != "" { // save_account may fail after its commit
+			func(ctx context.Context, accountID string, _ error) (err error) {
+				defer func() {
+					if err != nil {
+						s.Log.Error(ctx, "saga.link_account", "the account may be left without its user", "user_id", u.ID, "account_key", key)
+					}
+				}()
+				if maybeSaved {
 					if err := s.Tx(ctx, func(ctx context.Context) error { return s.Users.UnlinkAccount(ctx, u.ID, accountID) }); err != nil {
 						return err
 					}
@@ -54,7 +61,7 @@ func (s *Service) link(ctx context.Context, u User) (linked User, err error) {
 			return err
 		}
 		linked, err = saga.Do(sg, "save_account",
-			func(ctx context.Context) (User, error) { return s.saveAccount(ctx, u.ID, accountID) },
+			func(ctx context.Context) (User, error) { return s.saveAccount(ctx, u.ID, accountID, &maybeSaved) },
 			nil) // undone by create_account
 		return err
 	}, saga.WithUndoTimeout(undoTimeout))
@@ -64,7 +71,7 @@ func (s *Service) link(ctx context.Context, u User) (linked User, err error) {
 	return linked, nil
 }
 
-func (s *Service) saveAccount(ctx context.Context, id uuid.UUID, accountID string) (u User, err error) {
+func (s *Service) saveAccount(ctx context.Context, id uuid.UUID, accountID string, maybeSaved *bool) (u User, err error) {
 	err = s.Tx(ctx, func(ctx context.Context) error {
 		saved, err := s.Users.LinkAccount(ctx, id, accountID)
 		if err != nil {
@@ -76,6 +83,7 @@ func (s *Service) saveAccount(ctx context.Context, id uuid.UUID, accountID strin
 		if !saved {
 			return errAlreadyLinked(id)
 		}
+		*maybeSaved = true
 		return nil
 	})
 	return u, err

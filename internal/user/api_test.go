@@ -99,7 +99,9 @@ func TestCreate_TenAtOnce(t *testing.T) {
 
 func TestNotFound(t *testing.T) {
 	e := apptest.New(t, nil)
-	for _, id := range []string{uuid.NewString(), "not-a-uuid"} {
+	existing := create(t, e, "ada@x.com")
+	// Only the usual way to write a UUID, as in the services in other languages.
+	for _, id := range []string{uuid.NewString(), "not-a-uuid", strings.ReplaceAll(existing, "-", ""), "urn:uuid:" + existing} {
 		wantError(t, e.Do(t, "GET", "/users/"+id, ""), 404, "USER_NOT_FOUND", "User "+id+" not found")
 		wantError(t, e.Do(t, "PUT", "/users/"+id, `{"name":"A","email":"a@x.com","age":30}`), 404, "USER_NOT_FOUND")
 	}

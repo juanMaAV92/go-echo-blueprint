@@ -277,5 +277,6 @@ golangci-lint run
 - El outbox guarda el evento tal cual, **con datos personales** (nombre y correo). Las filas entregadas se borran a los 7 días; las que agotan sus intentos (`FAILED`) se quedan hasta que alguien las revise.
 - Un manejador de `Publish` **puede ejecutarse más de una vez**: usa `Delivery.ID` como clave de idempotencia.
 - Los `undo` de una `saga` viven en memoria: si el proceso muere a la mitad, no se compensa.
+- Si el servicio de cuentas tarda más que los dos intentos de creación, el borrado puede llegarle antes de que termine de crear. **Ese servicio debe recordar las claves borradas** y no crear después una cuenta con una de ellas; si no, queda una cuenta sin usuario.
 - El log solo oculta credenciales por su nombre. Un correo o un documento que registres sale escrito.
 - `Notify` puede perder avisos: si el servicio se detiene, si el manejador falla o si ya hay 100 en curso.

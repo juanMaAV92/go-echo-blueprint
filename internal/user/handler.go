@@ -143,7 +143,7 @@ func answer(w http.ResponseWriter, status int) func(User, error) error {
 // pathID reads {id}. No user can have an id that is not a UUID, so it is not found.
 func pathID(r *http.Request) (uuid.UUID, error) {
 	id, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
+	if err != nil || len(r.PathValue("id")) != len(uuid.UUID{}.String()) { // Parse accepts other spellings
 		return uuid.UUID{}, errNotFound(r.PathValue("id"))
 	}
 	return id, nil

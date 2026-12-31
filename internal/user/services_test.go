@@ -17,6 +17,7 @@ import (
 	"github.com/juanMaAV92/go-blueprint/internal/client"
 	"github.com/juanMaAV92/go-blueprint/internal/config"
 	"github.com/juanMaAV92/go-blueprint/internal/user"
+	"github.com/juanMaAV92/go-utils/postgres"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -208,7 +209,7 @@ func TestLinkAccount_NotSaved(t *testing.T) {
 		"before the commit":           {},
 		"after the commit":            {afterCommit: true},
 		"and it cannot be unlinked":   {afterCommit: true, unlink: broken, kept: true, linked: true},
-		"nothing saved, nor unlinked": {unlink: broken, kept: true},
+		"nothing saved, nor unlinked": {unlink: broken},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := &remote{}
@@ -236,7 +237,27 @@ func TestLinkAccount_NotSaved(t *testing.T) {
 			if (len(r.kept()) == 1) != tc.kept || (got.JSON["account_id"] != nil) != tc.linked {
 				t.Errorf("accounts %v, user %s", r.kept(), got.Body)
 			}
+			left := e.Log.Text("the account may be left without its user")
+			if (left != "") != tc.kept || tc.kept && (!strings.Contains(left, id) || !strings.Contains(left, strings.TrimPrefix(r.kept()[0], "acc-"))) {
+				t.Errorf("got the log %q", left)
+			}
 		})
+	}
+}
+
+// Without a free connection nothing is saved, so there is no link to clear before deleting.
+func TestLinkAccount_DatabaseBusy(t *testing.T) {
+	r := &remote{}
+	e, id := withRemote(t, r)
+	s := user.NewService(user.Deps{
+		Users: user.NewPostgres(e.DB), Log: e.Log, Accounts: client.NewAccounts(e.Config.Account, nil),
+		Tx: func(context.Context, func(context.Context) error) error { return postgres.ErrBusy },
+	})
+	if _, err := s.LinkAccount(t.Context(), uuid.MustParse(id)); !errors.Is(err, postgres.ErrBusy) {
+		t.Errorf("got %v", err)
+	}
+	if len(r.kept()) != 0 {
+		t.Errorf("an account was left: %v after %s", r.kept(), r.made())
 	}
 }
 
