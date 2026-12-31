@@ -1,22 +1,29 @@
 meta {
   name: Get User
   type: http
-  seq: 3
+  seq: 2
 }
 
 get {
   url: {{baseUrl}}/users/:id
+  body: none
   auth: none
 }
 
 params:path {
-  id: replace-with-an-id
+  id: {{userId}}
+}
+
+assert {
+  res.status: eq 200
+  res.body.id: eq {{userId}}
 }
 
 docs {
   # Get User
-  Devuelve un usuario por su id.
+
+  Devuelve un usuario. La `version` sirve para el `PUT`.
 
   ## Errores posibles
-  - `NOT_FOUND` (404) — no existe un usuario con ese id
+  - `USER_NOT_FOUND` (404): no existe, o el id no es un UUID
 }

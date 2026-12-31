@@ -6,10 +6,15 @@ meta {
 
 get {
   url: {{baseUrl}}/health
+  body: none
   auth: none
+}
+
+assert {
+  res.status: eq 200
 }
 
 docs {
   # Health Check
-  Devuelve `{ "status": "OK" }` cuando el servicio está arriba.
+  Verifica que el servicio esta corriendo. Retorna liveness + readiness.
 }

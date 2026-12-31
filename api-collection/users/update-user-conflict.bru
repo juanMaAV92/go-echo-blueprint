@@ -1,0 +1,37 @@
+meta {
+  name: Update User - Versión vieja
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{baseUrl}}/users/:id
+  body: json
+  auth: none
+}
+
+params:path {
+  id: {{userId}}
+}
+
+body:json {
+  {
+    "name": "Otro nombre",
+    "email": "{{email}}",
+    "age": 26,
+    "version": 0
+  }
+}
+
+assert {
+  res.status: eq 409
+  res.body.code: eq USER_VERSION_CONFLICT
+  res.body.details.expected_version: eq 0
+  res.body.details.current_version: eq 1
+}
+
+docs {
+  # Update User - Versión vieja
+
+  La misma `version` que la petición anterior: el usuario ya va en otra, así que no cambia nada.
+}

@@ -1,0 +1,30 @@
+meta {
+  name: Create User - Otro tipo
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/users
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Ana Ruiz",
+    "email": "ana@example.com",
+    "age": "veinte"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq INVALID_REQUEST_BODY
+}
+
+docs {
+  # Create User - Otro tipo
+
+  `age` no es un número: el cuerpo no se puede leer.
+}

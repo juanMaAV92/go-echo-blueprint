@@ -1,0 +1,27 @@
+meta {
+  name: List Users - Página inválida
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{baseUrl}}/users?page=0&limit=1000
+  body: none
+  auth: none
+}
+
+params:query {
+  page: 0
+  limit: 1000
+}
+
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_FAILED
+}
+
+docs {
+  # List Users - Página inválida
+
+  `page` empieza en 1 y `limit` llega hasta 100.
+}

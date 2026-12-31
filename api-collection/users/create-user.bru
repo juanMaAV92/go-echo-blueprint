@@ -12,16 +12,38 @@ post {
 
 body:json {
   {
-    "name": "Juan Martinez",
-    "email": "juan@example.com"
+    "name": "Ana Ruiz",
+    "email": "{{email}}",
+    "age": 25
   }
+}
+
+script:pre-request {
+  bru.setVar("email", `ana.${Date.now()}@example.com`);
+}
+
+vars:post-response {
+  userId: res.body.id
+}
+
+assert {
+  res.status: eq 201
+  res.headers["x-trace-id"]: matches ^[0-9a-f]{32}$
+  res.body.version: eq 0
+  res.body.account_id: isNull
 }
 
 docs {
   # Create User
-  Crea un usuario. El body se valida con go-utils/validator.
+
+  Crea un usuario con un correo nuevo cada vez y guarda su id en `userId` para las demás peticiones.
+
+  1. Validación
+  2. Guardado y evento `user.created`, en la misma transacción
+  3. Auditoría y correo de bienvenida, después del commit
 
   ## Errores posibles
-  - `VALIDATION_ERROR` (422) — campos invalidos
-  - `USER_ALREADY_EXISTS` (409) — email duplicado
+  - `INVALID_REQUEST_BODY` (400): el cuerpo no es JSON o un campo tiene otro tipo
+  - `VALIDATION_FAILED` (400): falta un campo o no cumple una regla
+  - `USER_EMAIL_TAKEN` (409): ya hay un usuario con ese correo
 }

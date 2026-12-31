@@ -1,7 +1,7 @@
 meta {
-  name: Create User (invalid)
+  name: Create User - Inválido
   type: http
-  seq: 2
+  seq: 4
 }
 
 post {
@@ -13,11 +13,20 @@ post {
 body:json {
   {
     "name": "",
-    "email": "not-an-email"
+    "email": "invalid-email",
+    "age": 15
   }
 }
 
+assert {
+  res.status: eq 400
+  res.body.code: eq VALIDATION_FAILED
+  res.body.messages: length 3
+  res.body.timestamp: isUndefined
+}
+
 docs {
-  # Create User (invalid)
-  Cuerpo invalido para ver la respuesta de validacion (`VALIDATION_ERROR`, 422).
+  # Create User - Inválido
+
+  Responde con todos los problemas a la vez.
 }

@@ -1,0 +1,20 @@
+meta {
+  name: Liveness
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/health/live
+  body: none
+  auth: none
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  # Liveness Check
+  Indica si el servicio esta vivo. Usado por k8s/ECS para restart automático.
+}
