@@ -7,7 +7,7 @@ Antes de dar algo por terminado: `gofmt -l .`, `golangci-lint run` y `scripts/te
 ## Qué usar
 
 - Todo cabe en la base: una función con `Tx`. No uses `saga` para deshacer lo que el rollback ya deshace.
-- Cambia algo en otro servicio y en la base, y el cliente espera el resultado: `saga`. Cada `undo` acepta que la acción no se haya aplicado, y borra por la clave del intento.
+- Cambia algo en otro servicio y en la base, y el cliente espera el resultado: `saga`. Cada `undo` acepta que la acción no se haya aplicado, y borra por la clave del intento. El otro servicio debe recordar las claves borradas: el borrado puede llegarle antes de que termine de crear.
 - Debe pasar sí o sí tras el commit y el cliente no espera: `Publish`.
 - Se puede perder: `Notify`.
 - Varias lecturas externas independientes: `errgroup`, fuera de la transacción.
