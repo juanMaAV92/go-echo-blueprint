@@ -173,9 +173,9 @@ Todo se ajusta con variables de entorno. En local también se lee `.env`; lo que
 | `DB_ACQUIRE_TIMEOUT` | `2s` | Cuánto espera una petición una conexión antes del `503 DATABASE_BUSY` |
 | `DB_STATEMENT_TIMEOUT` | `10s` | Consultas que de verdad necesitan más. PostgreSQL cancela la que lo pase |
 | `DB_SLOW_QUERY` | `200ms` | Desde cuánto se registra una consulta como lenta. `0s` la apaga |
-| `DB_MIGRATE_AT_START` | solo en `local` | `true` si no quieres un paso aparte para migrar |
+| `DB_MIGRATE_AT_START` | `true` | `false` si migras en un paso aparte o si otro es dueño del esquema |
 
-Fuera de local, migra antes de desplegar, con la misma imagen: `docker run … <imagen> migrate`.
+El servicio aplica al arrancar las migraciones que falten. Si arrancan varias instancias a la vez, una migra y las demás esperan. Para migrar en un paso aparte, con la misma imagen: `docker run … <imagen> migrate`.
 
 ### Otros servicios
 
