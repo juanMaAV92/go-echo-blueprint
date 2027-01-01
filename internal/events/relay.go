@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/juanMaAV92/go-blueprint/internal/jobs"
@@ -18,7 +19,6 @@ import (
 )
 
 const (
-	maxDelivering = 5
 	maxAttempts   = 10
 	maxBackoff    = 300 // seconds
 	reservation   = time.Minute
@@ -31,73 +31,111 @@ const (
 var errStopping = errors.New("events: stopping")
 
 // Start delivers what is published, by this instance or by any other, until Stop. Several
-// instances can do it at once. It looks for events every second, and delivers up to 5 at a
-// time; no connection is held while a handler runs.
+// instances can do it at once. It looks for events every second and, while there are more, as
+// soon as it has room for them. No connection is held while a handler runs.
 func (b *Bus) Start() {
-	ctx, cancel := context.WithCancel(tracing.Unsampled(context.Background()))
+	ctx, cancel := context.WithCancel(context.Background())
 	b.stopTicking = cancel
-	b.deliverDue()
+	b.tick()
 	b.ticking.Go(func() {
-		jobs.Every(ctx, b.log, "outbox", time.Second, func(context.Context) { b.deliverDue() })
+		jobs.Every(ctx, b.log, "outbox", time.Second, func(context.Context) { b.tick() })
 	})
-	b.ticking.Go(func() { jobs.Every(ctx, b.log, "outbox_cleanup", time.Minute, b.CleanUp) })
+	b.ticking.Go(func() { jobs.Every(tracing.Unsampled(ctx), b.log, "outbox_cleanup", time.Minute, b.CleanUp) })
 }
 
-// deliverDue starts one more worker, if there is a free slot. It does not wait for it.
-func (b *Bus) deliverDue() {
-	select {
-	case b.delivering <- struct{}{}:
-	default:
+// tick starts a round, unless one is still running, and does not wait for it: with every slot
+// taken by slow handlers a round lasts as long as they do. Stop waits for its slots.
+func (b *Bus) tick() {
+	if !b.round.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
-		defer func() { <-b.delivering }()
-		b.work(b.deliverDue)
+		defer b.round.Store(false)
+		b.deliverDue(func(deliver func()) { go deliver() })
 	}()
 }
 
-// RunOnce delivers what is due, one by one, and returns how many events it took. It is for
+// RunOnce delivers what is due, waits for it and returns how many events it took. It is for
 // tests, which then do not have to wait for Start.
-func (b *Bus) RunOnce(ctx context.Context) int {
-	select {
-	case b.delivering <- struct{}{}:
-	case <-ctx.Done():
-		return 0
-	}
-	defer func() { <-b.delivering }()
-	return b.work(func() {})
+func (b *Bus) RunOnce(context.Context) int {
+	var running sync.WaitGroup
+	defer running.Wait()
+	return b.deliverDue(running.Go)
 }
 
-// work delivers while there is something due. more is called for each event taken: there may
-// be others that someone else can deliver meanwhile.
-func (b *Bus) work(more func()) (taken int) {
-	ctx := tracing.Unsampled(b.ctx)
-	for !b.closed.Load() {
-		var row *stored
-		err := b.db.Tx(ctx, func(ctx context.Context) (err error) {
-			row, err = b.reserve(ctx)
-			if err == nil && row != nil && b.closed.Load() {
-				return errStopping
-			}
-			return err
-		})
-		switch {
-		case errors.Is(err, errStopping):
-			return taken
-		case errors.Is(err, postgres.ErrBusy):
-			b.log.Warning(ctx, "events.outbox", "the database is busy, this round is skipped")
-			return taken
-		case err != nil:
-			b.log.Error(ctx, "events.outbox", "the events could not be read", "error_type", describe(err))
-			return taken
-		case row == nil:
+// deliverDue takes what is due until there is no more, and calls start for each event. It only
+// reserves those that have a free slot, so that each one is delivered right away and has its
+// whole reservation. It waits for a slot if there is none.
+func (b *Bus) deliverDue(start func(deliver func())) (taken int) {
+	for {
+		free := b.takeSlots()
+		if free == 0 {
 			return taken
 		}
-		taken++
-		more()
-		b.deliver(row)
+		rows := b.reserveDue(free)
+		b.freeSlots(free - len(rows))
+		for i := range rows {
+			start(func() {
+				defer b.freeSlots(1)
+				b.deliver(&rows[i])
+			})
+		}
+		taken += len(rows)
+		if len(rows) < free {
+			return taken
+		}
 	}
-	return taken
+}
+
+// takeSlots waits for one slot and takes every other that is free. It returns 0 if the Bus is
+// stopping.
+func (b *Bus) takeSlots() (n int) {
+	select {
+	case b.delivering <- struct{}{}:
+	case <-b.stopping:
+		return 0
+	}
+	for n = 1; n < cap(b.delivering); n++ {
+		select {
+		case b.delivering <- struct{}{}:
+			continue
+		default:
+		}
+		break
+	}
+	if b.closed.Load() {
+		b.freeSlots(n)
+		return 0
+	}
+	return n
+}
+
+func (b *Bus) freeSlots(n int) {
+	for range n {
+		<-b.delivering
+	}
+}
+
+// reserveDue returns no rows if something fails: the next round tries again.
+func (b *Bus) reserveDue(limit int) (rows []stored) {
+	ctx := tracing.Unsampled(b.ctx)
+	err := b.db.Tx(ctx, func(ctx context.Context) (err error) {
+		rows, err = b.reserve(ctx, limit)
+		if err == nil && len(rows) > 0 && b.closed.Load() {
+			return errStopping
+		}
+		return err
+	})
+	switch {
+	case err == nil:
+		return rows
+	case errors.Is(err, errStopping):
+	case errors.Is(err, postgres.ErrBusy):
+		b.log.Warning(ctx, "events.outbox", "the database is busy, this round is skipped")
+	default:
+		b.log.Error(ctx, "events.outbox", "the events could not be read", "error_type", describe(err))
+	}
+	return nil
 }
 
 func (b *Bus) deliver(row *stored) {
@@ -115,21 +153,18 @@ func (b *Bus) deliver(row *stored) {
 	}
 	failure := b.handle(ctx, row)
 
-	// The result is stored even if the handler was cancelled by Stop.
-	recording, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
-	defer cancel()
 	final := row.Attempt >= maxAttempts
-	retryIn := backoff(row.Attempt)
-	var recorded bool
-	var err error
-	if failure == nil {
-		recorded, err = b.markSent(recording, row)
-	} else {
+	r := &result{row: row, status: "SENT"}
+	if failure != nil {
 		reason := describe(failure)
 		span.SetStatus(codes.Error, reason)
 		names = append(names, "error_type", reason)
-		recorded, err = b.markFailed(recording, row, reason, retryIn, final)
+		r.status, r.reason, r.retryIn = "PENDING", &reason, backoff(row.Attempt)
+		if final {
+			r.status = "FAILED"
+		}
 	}
+	recorded, err := b.record(r)
 	switch {
 	case err != nil:
 		b.log.Warning(ctx, "events.outbox", "result not stored: the event is delivered again when its reservation ends",
@@ -141,7 +176,7 @@ func (b *Bus) deliver(row *stored) {
 	case final:
 		b.log.Error(ctx, "events.outbox", "event not delivered: no attempts left", names...)
 	default:
-		b.log.Warning(ctx, "events.outbox", "delivery failed, it will be retried", append(names, "retry_in_s", retryIn)...)
+		b.log.Warning(ctx, "events.outbox", "delivery failed, it will be retried", append(names, "retry_in_s", r.retryIn)...)
 	}
 }
 

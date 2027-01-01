@@ -105,7 +105,7 @@ flowchart LR
 | Que algo pase sí o sí después del commit, sin que el cliente espere | `Publish` | Se guarda con la transacción y se entrega **al menos una vez** | `Service.Create` → correo de bienvenida |
 | Un aviso que se puede perder (refrescar, limpiar caché) | `Notify` | En memoria, tras el commit; sin reintentos | Sin uso en el ejemplo |
 
-Un manejador se registra con `events.On` (ver `internal/user/events.go`). Si devuelve un error, el evento se le entrega otra vez: hasta 10 intentos, con espera de `2^intento` segundos y máximo 5 minutos. Para leer de varios sitios a la vez, `errgroup`, fuera de toda transacción, como en `Service.Profile`.
+Un manejador se registra con `events.On` (ver `internal/user/events.go`). Si devuelve un error, el evento se le entrega otra vez: hasta 10 intentos, con espera de `2^intento` segundos y máximo 5 minutos. Cada instancia entrega hasta 50 eventos a la vez, y cuando hay muchos los reserva y los guarda por lotes: ese es también el máximo de llamadas simultáneas que recibe el servicio al que llame un manejador. Para leer de varios sitios a la vez, `errgroup`, fuera de toda transacción, como en `Service.Profile`.
 
 ## Estructura
 
