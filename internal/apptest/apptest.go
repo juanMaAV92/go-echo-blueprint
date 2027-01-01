@@ -34,7 +34,7 @@ func Config(t testing.TB) config.Config {
 			SSLMode: "disable", MaxPoolSize: 10, AcquireTimeout: 2 * time.Second,
 		},
 		StatementTimeout: 10 * time.Second,
-		MigrateAtStart:   new(true),
+		MigrateAtStart:   true,
 		ShutdownTimeout:  5 * time.Second,
 	}
 }

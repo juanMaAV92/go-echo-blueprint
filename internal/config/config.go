@@ -28,7 +28,7 @@ type Config struct {
 
 	DB               postgres.Config `envPrefix:"DB"`
 	StatementTimeout time.Duration   `env:"DB_STATEMENT_TIMEOUT" default:"10s"`
-	MigrateAtStart   *bool           `env:"DB_MIGRATE_AT_START"` // nil is only in local
+	MigrateAtStart   bool            `env:"DB_MIGRATE_AT_START" default:"true"`
 
 	Account      client.Config `envPrefix:"ACCOUNT"`
 	Notification client.Config `envPrefix:"NOTIFICATION"`
@@ -42,17 +42,6 @@ type Config struct {
 
 	ShutdownDelay   time.Duration `env:"SHUTDOWN_DELAY" default:"0s"`
 	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" default:"20s"`
-}
-
-// Local reports whether the service runs on the computer of a developer.
-func (c Config) Local() bool { return c.Environment == env.LocalEnvironment }
-
-// Migrate reports whether the service applies the migrations when it starts.
-func (c Config) Migrate() bool {
-	if c.MigrateAtStart != nil {
-		return *c.MigrateAtStart
-	}
-	return c.Local()
 }
 
 // Load reads the configuration. In local it also reads the file .env, if there is one:

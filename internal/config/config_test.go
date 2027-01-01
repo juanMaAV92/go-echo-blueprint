@@ -45,15 +45,15 @@ func TestLoad_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if local.Environment != "local" || !local.Migrate() || local.DB.AcquireTimeout != 2*time.Second || local.Port != 8080 {
+	if local.Environment != "local" || !local.MigrateAtStart || local.DB.AcquireTimeout != 2*time.Second || local.Port != 8080 {
 		t.Errorf("got %+v", local)
 	}
 	setEnv(t, database("ENVIRONMENT", "prod", "DB_ACQUIRE_TIMEOUT", "7s"))
-	if prod, err := Load(); err != nil || prod.Migrate() || prod.DB.AcquireTimeout != 7*time.Second {
+	if prod, err := Load(); err != nil || !prod.MigrateAtStart || prod.DB.AcquireTimeout != 7*time.Second {
 		t.Errorf("got %+v, %v", prod, err)
 	}
-	setEnv(t, database("ENVIRONMENT", "prod", "DB_MIGRATE_AT_START", "true"))
-	if prod, err := Load(); err != nil || !prod.Migrate() {
+	setEnv(t, database("ENVIRONMENT", "prod", "DB_MIGRATE_AT_START", "false"))
+	if prod, err := Load(); err != nil || prod.MigrateAtStart {
 		t.Errorf("got %+v, %v", prod, err)
 	}
 }

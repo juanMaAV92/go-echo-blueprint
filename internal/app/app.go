@@ -37,7 +37,7 @@ type App struct {
 
 // New connects to the database and builds the service. It does not listen yet: see Run.
 func New(ctx context.Context, cfg config.Config, log logger.Logger) (_ *App, err error) {
-	if cfg.Migrate() {
+	if cfg.MigrateAtStart {
 		if err := Migrate(ctx, cfg); err != nil {
 			return nil, err
 		}
