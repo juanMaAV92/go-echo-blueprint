@@ -2,9 +2,9 @@ package events
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
+	"github.com/juanMaAV92/go-blueprint/internal/tracing"
 	"github.com/juanMaAV92/go-utils/postgres"
 )
 
@@ -38,51 +38,107 @@ func (b *Bus) insert(ctx context.Context, event string, handlers []*handler, pay
 	return err
 }
 
-// reserve takes the row that has been due for longest, or returns nil. It counts the attempt
-// and hides the row until the reservation ends. The rows that another instance is reserving
-// are skipped, not waited for.
+// reserve takes up to limit rows, those due for longest. It counts the attempt and hides them
+// until the reservation ends. The rows that another instance is reserving are skipped, not
+// waited for.
 //
 // A row that already used all its attempts never got the result of the last one: the process
 // died, or the delivery outlived its reservation. It becomes FAILED.
-func (b *Bus) reserve(ctx context.Context) (*stored, error) {
-	row, err := postgres.One[stored](ctx, b.db, `
-		WITH due AS MATERIALIZED (
+//
+// ANY(ARRAY(...)) makes PostgreSQL look for the rows by id. With a join, and a limit it does not
+// know when it plans, it can choose to read the whole table.
+func (b *Bus) reserve(ctx context.Context, limit int) ([]stored, error) {
+	return postgres.Many[stored](ctx, b.db, `
+		UPDATE outbox
+		SET status = CASE WHEN attempts >= $1 THEN 'FAILED' ELSE status END,
+			last_error = CASE WHEN attempts >= $1 THEN 'the last attempt left no result' ELSE last_error END,
+			attempts = CASE WHEN attempts >= $1 THEN attempts ELSE attempts + 1 END,
+			next_attempt_at = now() + make_interval(secs => $2)
+		WHERE id = ANY(ARRAY(
 			SELECT id FROM outbox
 			WHERE status = 'PENDING' AND next_attempt_at <= now()
 			ORDER BY next_attempt_at
-			LIMIT 1
+			LIMIT $3
 			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE outbox o
-		SET status = CASE WHEN o.attempts >= $1 THEN 'FAILED' ELSE o.status END,
-			last_error = CASE WHEN o.attempts >= $1 THEN 'the last attempt left no result' ELSE o.last_error END,
-			attempts = CASE WHEN o.attempts >= $1 THEN o.attempts ELSE o.attempts + 1 END,
-			next_attempt_at = now() + make_interval(secs => $2)
-		FROM due
-		WHERE o.id = due.id
-		RETURNING o.id, o.event, o.handler, o.payload, o.traceparent, o.attempts, o.status = 'FAILED' AS failed`,
-		maxAttempts, reservation.Seconds())
-	if errors.Is(err, postgres.ErrNotFound) {
-		return nil, nil
+		))
+		RETURNING id, event, handler, payload, traceparent, attempts, status = 'FAILED' AS failed`,
+		maxAttempts, reservation.Seconds(), limit)
+}
+
+// result is how one attempt ended.
+type result struct {
+	row     *stored
+	status  string  // SENT, FAILED, or PENDING to try again
+	reason  *string // nil if it was delivered
+	retryIn int     // seconds
+
+	recorded bool // false if the row is no longer in that attempt: its reservation ended and someone else took it
+	err      error
+	done     chan struct{}
+}
+
+// record stores a result and waits for it. Those that arrive while others are being stored go
+// together in the next statement: under load many share one commit, and a lone one never waits
+// for company.
+func (b *Bus) record(r *result) (recorded bool, err error) {
+	r.done = make(chan struct{})
+	b.resultsMu.Lock()
+	b.results = append(b.results, r)
+	first := !b.recording
+	b.recording = true
+	b.resultsMu.Unlock()
+	if first {
+		go b.recordAll()
 	}
-	return &row, err
+	<-r.done
+	return r.recorded, r.err
 }
 
-// markSent returns false if the row is no longer in that attempt: its reservation ended and
-// someone else took it.
-func (b *Bus) markSent(ctx context.Context, row *stored) (bool, error) {
-	n, err := postgres.Exec(ctx, b.db, `UPDATE outbox SET status = 'SENT', sent_at = now(), last_error = NULL
-		WHERE id = $1 AND attempts = $2 AND status = 'PENDING'`, row.ID, row.Attempt)
-	return n == 1, err
+func (b *Bus) recordAll() {
+	for {
+		b.resultsMu.Lock()
+		batch := b.results
+		b.results = nil
+		b.recording = len(batch) > 0
+		b.resultsMu.Unlock()
+		if len(batch) == 0 {
+			return
+		}
+		b.recordBatch(batch)
+	}
 }
 
-// markFailed leaves the row due after some seconds, or FAILED if final. It returns the same
-// as markSent.
-func (b *Bus) markFailed(ctx context.Context, row *stored, reason string, retryIn int, final bool) (bool, error) {
-	n, err := postgres.Exec(ctx, b.db, `UPDATE outbox SET status = CASE WHEN $3 THEN 'FAILED' ELSE 'PENDING' END,
-			last_error = left($4, $5), next_attempt_at = now() + make_interval(secs => $6)
-		WHERE id = $1 AND attempts = $2 AND status = 'PENDING'`, row.ID, row.Attempt, final, reason, maxError, float64(retryIn))
-	return n == 1, err
+func (b *Bus) recordBatch(batch []*result) {
+	n := len(batch)
+	ids, attempts, statuses := make([]uuid.UUID, n), make([]int, n), make([]string, n)
+	reasons, waits := make([]*string, n), make([]int, n)
+	for i, r := range batch {
+		ids[i], attempts[i], statuses[i], reasons[i], waits[i] = r.row.ID, r.row.Attempt, r.status, r.reason, r.retryIn
+	}
+	// Not the context of the handlers: what they did is stored even if Stop cancelled them.
+	ctx, cancel := context.WithTimeout(tracing.Unsampled(context.Background()), recordTimeout)
+	defer cancel()
+	type key struct {
+		ID      uuid.UUID `db:"id"`
+		Attempt int       `db:"attempts"`
+	}
+	stored, err := postgres.Many[key](ctx, b.db, `
+		UPDATE outbox o
+		SET status = r.status, last_error = left(r.reason, $6),
+			sent_at = CASE WHEN r.status = 'SENT' THEN now() END,
+			next_attempt_at = now() + make_interval(secs => r.wait)
+		FROM unnest($1::uuid[], $2::int[], $3::text[], $4::text[], $5::int[]) AS r (id, attempt, status, reason, wait)
+		WHERE o.id = r.id AND o.attempts = r.attempt AND o.status = 'PENDING'
+		RETURNING o.id, o.attempts`,
+		ids, attempts, statuses, reasons, waits, maxError)
+	found := make(map[key]bool, len(stored))
+	for _, k := range stored {
+		found[k] = true
+	}
+	for _, r := range batch {
+		r.recorded, r.err = found[key{r.row.ID, r.row.Attempt}], err
+		close(r.done)
+	}
 }
 
 func (b *Bus) deleteSent(ctx context.Context) (int64, error) {

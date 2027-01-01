@@ -284,9 +284,92 @@ func TestStart_SeveralInstances(t *testing.T) {
 	}
 }
 
+// Each event has its own result, although they are reserved and stored together.
+func TestDeliver_TogetherWithTheirOwnResults(t *testing.T) {
+	s := start(t)
+	var running, most atomic.Int32
+	var once sync.Once
+	full := make(chan struct{})
+	events.On(s.Bus, "h", func(ctx context.Context, e created, _ events.Delivery) error {
+		n := running.Add(1)
+		defer running.Add(-1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+		}
+		if n == 50 {
+			once.Do(func() { close(full) })
+		}
+		select {
+		case <-full:
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Second):
+			t.Error("fewer than 50 at a time")
+		}
+		if e.Email == "bad" {
+			return errors.New("no")
+		}
+		return nil
+	})
+	evs := make([]events.Event, 120)
+	for i := range evs {
+		evs[i] = created{"good"}
+		if i%3 == 0 {
+			evs[i] = created{"bad"}
+		}
+	}
+	s.publish(evs...)
+	s.deliver(120)
+	if most.Load() != 50 {
+		t.Errorf("%d at a time, want 50", most.Load())
+	}
+	sent, retried := 0, 0
+	for _, r := range s.rows() {
+		switch {
+		case r.Attempts != 1:
+			t.Errorf("got %+v", r)
+		case r.Status == "SENT" && r.LastError == nil:
+			sent++
+		case r.Status == "PENDING" && r.LastError != nil && r.WaitS > 0 && r.WaitS <= 2:
+			retried++
+		}
+	}
+	if sent != 80 || retried != 40 {
+		t.Errorf("sent %d, to be retried %d", sent, retried)
+	}
+}
+
+// One that hangs holds its slot and nothing else.
+func TestStart_HungHandler(t *testing.T) {
+	s := start(t)
+	hung, release := make(chan struct{}), make(chan struct{})
+	events.On(s.Bus, "h", func(_ context.Context, e created, _ events.Delivery) error {
+		if e.Email == "hung" {
+			close(hung)
+			<-release
+		}
+		return nil
+	})
+	s.publish(created{"hung"})
+	s.Start()
+	<-hung
+	evs := make([]events.Event, 130)
+	for i := range evs {
+		evs[i] = created{}
+	}
+	s.publish(evs...)
+	waitFor(t, func() bool {
+		n, err := postgres.Count(t.Context(), s.db, "SELECT count(*) FROM outbox WHERE status = 'SENT'")
+		return err == nil && n == 130
+	})
+	close(release)
+	if err := s.Stop(t.Context()); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestStop(t *testing.T) {
 	s := start(t)
-	started, release := make(chan struct{}, 9), make(chan struct{})
+	started, release := make(chan struct{}, 60), make(chan struct{})
 	var ended atomic.Int32
 	events.On(s.Bus, "slow", func(context.Context, created, events.Delivery) error {
 		started <- struct{}{}
@@ -294,13 +377,13 @@ func TestStop(t *testing.T) {
 		ended.Add(1)
 		return nil
 	})
-	evs := make([]events.Event, 9)
+	evs := make([]events.Event, 60)
 	for i := range evs {
 		evs[i] = created{}
 	}
 	s.publish(evs...)
 	s.Start()
-	for range 5 {
+	for range 50 {
 		<-started
 	}
 	time.AfterFunc(50*time.Millisecond, func() { close(release) })
@@ -316,7 +399,7 @@ func TestStop(t *testing.T) {
 			waiting++
 		}
 	}
-	if ended.Load() != 5 || sent != 5 || waiting != 4 {
+	if ended.Load() != 50 || sent != 50 || waiting != 10 {
 		t.Errorf("ended %d, sent %d, waiting %d: the rest must spend no attempt", ended.Load(), sent, waiting)
 	}
 	s.publish(created{}) // a request in progress can still publish

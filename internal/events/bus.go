@@ -27,8 +27,11 @@ import (
 )
 
 const (
-	maxNotifying = 100
-	maxName      = 100 // size of the columns
+	// maxDelivering is how many published events this instance delivers at a time. It is also the
+	// most calls at a time that a service called by the handlers gets from it.
+	maxDelivering = 50
+	maxNotifying  = 100
+	maxName       = 100 // size of the columns
 
 	// handlerTimeout ends a slow handler before its reservation does. Otherwise the event
 	// would be delivered again while the first delivery is still running.
@@ -59,6 +62,13 @@ type Bus struct {
 	// at closed next, so Stop, which first closes, either waits for the work or prevents it.
 	delivering, notifying chan struct{}
 	closed                atomic.Bool
+	stopping              chan struct{} // closed together with closed
+	stopOnce              sync.Once
+	round                 atomic.Bool // someone is looking for events
+
+	resultsMu sync.Mutex
+	results   []*result // waiting to be stored
+	recording bool      // someone is storing them
 
 	ctx    context.Context // of the handlers; it ends if Stop runs out of time
 	cancel context.CancelFunc
@@ -79,6 +89,7 @@ func NewBus(db *postgres.DB, log logger.Logger) *Bus {
 		db: db, log: log, tracer: otel.Tracer("github.com/juanMaAV92/go-blueprint/internal/events"),
 		byName: map[string]*handler{}, byEvent: map[string][]*handler{},
 		delivering: make(chan struct{}, maxDelivering), notifying: make(chan struct{}, maxNotifying),
+		stopping: make(chan struct{}),
 	}
 	b.ctx, b.cancel = context.WithCancel(context.Background())
 	return b
@@ -204,6 +215,7 @@ func (b *Bus) call(ctx context.Context, h *handler, e Event, d Delivery) (err er
 // it cancels them and returns an error: what was published is delivered again.
 func (b *Bus) Stop(ctx context.Context) error {
 	b.closed.Store(true)
+	b.stopOnce.Do(func() { close(b.stopping) })
 	defer b.cancel()
 	if b.stopTicking != nil {
 		b.stopTicking()
