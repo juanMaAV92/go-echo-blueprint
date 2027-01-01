@@ -46,15 +46,6 @@ Los rechazos tardaron p50 2.005 / 2.006 ms y **p99 2.182 / 2.189 ms**. La memori
 - **El 73 % de rechazos en el pico es el esperado.** Con 20 conexiones y 50 ms por consulta caben unas 400 peticiones por segundo; el resto se rechaza en `DB_ACQUIRE_TIMEOUT` (2 s).
 - **Los rechazos de la última fase son todos del comienzo**, cuando todavía tienen delante a quienes esperaban desde el pico. Desde los 3 s no falla ninguna.
 
-### Al lado del blueprint de Kotlin
+## Al lado del blueprint de Kotlin
 
-Mismo día, mismo equipo y mismos límites (en Kotlin una corrida; 50 ms: 19 cupos en vez de 20):
-
-| | Go | Kotlin |
-|---|---|---|
-| `GET /users/{id}`, 200 usuarios, recién arrancado | 130.783 | 28.201 |
-| `GET /users/{id}`, 3.000 usuarios | 239.677 | 119.691 |
-| `GET /users/{id}`, 200 usuarios, ya caliente | 138.222 | 90.765 |
-| Consulta de 50 ms en el pico, atendidas | 8.185 | 6.866 |
-
-Con una consulta lenta manda la base y la diferencia es pequeña. Kotlin necesita calentar, y con 1 CPU se nota más. Las cifras de otro día no sirven para esta tabla: el 29-12-2026, el mismo equipo dio en Kotlin más del doble.
+La comparación con [kotlin-quarkus-blueprint](https://github.com/juanMaAV92/kotlin-quarkus-blueprint) está en [service-blueprints](https://juanmaav92.github.io/es/service-blueprints): cinco corridas de cada uno en AWS, con 1 CPU y 1 GB, ya calientes y también recién arrancados. Mide usuarios soportados, CPU, memoria y latencia, e incluye los guiones y los datos.
